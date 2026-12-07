@@ -36,56 +36,75 @@ Display Detected Objects
 
 ## CODE
 ```PYTHON
-from ultralytics import YOLO
+import time
 import cv2
 import matplotlib.pyplot as plt
-from IPython.display import clear_output
+from ultralytics import YOLO
 
-# Load a more accurate YOLO model
-model = YOLO("yolov8m.pt")
+model = YOLO("yolov8n.pt")   # downloads automatically the first time
 
-# Open webcam
-cap = cv2.VideoCapture(0)
+def show(image, title):
+    plt.figure(figsize=(10, 7))
+    plt.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))  # OpenCV is BGR
+    plt.title(title)
+    plt.axis("off")
+    plt.show()
 
-# Check if camera opened
-if not cap.isOpened():
-    print("Error: Could not open webcam.")
-else:
-    while True:
-        ret, frame = cap.read()
+def capture(filename, wait=5):
+    cam = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+    if not cam.isOpened():
+        cam.release()
+        raise RuntimeError("Camera not opened. Close other camera apps and check permissions.")
+    frame = None
+    start = time.time()
+    try:
+        while time.time() - start < wait:
+            ok, img = cam.read()
+            if not ok:
+                continue
+            frame = img
+            left = int(wait - (time.time() - start)) + 1
+            preview = img.copy()
+            cv2.putText(preview, str(left), (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 255, 0), 3)
+            cv2.imshow("Preview", preview)
+            cv2.waitKey(1)
+    finally:
+        cam.release()
+        cv2.destroyAllWindows()
+    if frame is None:
+        raise RuntimeError("No image captured.")
+    cv2.imwrite(filename, frame)
+    return frame
 
-        if not ret:
-            print("Failed to capture frame.")
-            break
+def detect(image, filename):
+    result = model(image, verbose=False)[0]
+    output = result.plot()            # boxes + labels
+    cv2.imwrite(filename, output)
+    show(output, "YOLOv8 Detection")
+    if len(result.boxes) == 0:
+        print("No objects detected.")
+    for box in result.boxes:
+        print(f"{model.names[int(box.cls[0])]} : {float(box.conf[0]):.2f}")
 
-        # Perform object detection
-        results = model(
-            frame,
-            conf=0.60,       
-            verbose=False
-        )
+def run_scene(n):
+    image = capture(f"original_{n}.jpg")
+    show(image, f"Captured Image - Scene {n}")
+    detect(image, f"output_{n}.jpg")
 
-        # Draw bounding boxes and labels
-        annotated_frame = results[0].plot()
+# Scene 1
+run_scene(1)
 
-        # Convert BGR to RGB for Matplotlib
-        annotated_frame = cv2.cvtColor(annotated_frame, cv2.COLOR_BGR2RGB)
+# Scene 2
+run_scene(2)
 
-        # Display in Jupyter
-        clear_output(wait=True)
-        plt.figure(figsize=(10, 8))
-        plt.imshow(annotated_frame)
-        plt.title("Real-Time Object Detection")
-        plt.axis("off")
-        plt.show()
-
-# Release webcam
-cap.release()
-cv2.destroyAllWindows()
-
+# Scene 3
+run_scene(3)
 ```
 
 ## OUTPUT:
+<img width="490" height="755" alt="image" src="https://github.com/user-attachments/assets/0e265a6a-1954-46d2-9fae-ab9fc27bb839" />
+<img width="503" height="758" alt="image" src="https://github.com/user-attachments/assets/a33344f5-15be-4d6a-add2-86f03ce34b46" />
+<img width="492" height="747" alt="image" src="https://github.com/user-attachments/assets/7000a838-d22f-4457-8fbc-d91a025e3d33" />
 
 ## RESULT:
 
